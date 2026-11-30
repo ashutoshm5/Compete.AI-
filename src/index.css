@@ -1019,33 +1019,77 @@ nav button.active {
   .glass-content {
     padding: 16px;
   }
+
+  .decor-chart {
+    width: min(38vw, 360px);
+  }
+
+  .decor-tasks {
+    width: min(35vw, 340px);
+  }
 }
 
 @media (max-width: 640px) {
+  .app-shell:not(.is-dashboard) {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
   .site-header {
-    top: clamp(76px, 11vh, 108px);
+    top: clamp(30px, 5.2dvh, 52px);
+  }
+
+  .brand {
+    font-size: clamp(28px, 7.6vw, 36px);
+  }
+
+  .brand--compact {
+    font-size: clamp(24px, 6.2vw, 28px);
+  }
+
+  .header-tagline {
+    font-size: 12px;
   }
 
   .is-dashboard .site-header {
-    top: 22px;
+    top: 18px;
   }
 
   .landing {
-    padding: 116px 16px 22px;
+    padding: clamp(92px, 14dvh, 120px) 16px 20px;
+  }
+
+  .landing-center {
+    justify-content: flex-start;
+    padding: clamp(12px, 3dvh, 32px) 0 88px;
+  }
+
+  .eyebrow {
+    font-size: clamp(17px, 4.8vw, 22px);
+  }
+
+  h1 {
+    font-size: clamp(32px, 9.2vw, 44px);
+    line-height: 1.12;
   }
 
   .search-form {
-    height: 56px;
-    margin-top: 28px;
+    height: 52px;
+    margin-top: 22px;
   }
 
   .search-form input {
-    padding: 0 20px;
-    font-size: 15px;
+    padding: 0 18px;
+    font-size: 14.5px;
   }
 
   .suggestions {
+    margin-top: 22px;
     padding: 0 4px;
+  }
+
+  .suggestions p {
+    font-size: 15px;
   }
 
   .suggestion-list {
@@ -1053,19 +1097,38 @@ nav button.active {
   }
 
   .suggestions button {
-    font-size: 14px;
+    font-size: 13.5px;
+    line-height: 1.38;
   }
 
   .decor {
-    opacity: 0.45;
+    opacity: 0.34;
   }
 
   .decor-chart {
-    width: 78.4vw;
+    width: clamp(130px, 38vw, 185px);
   }
 
   .decor-tasks {
-    width: 72.8vw;
+    width: clamp(120px, 35vw, 175px);
+  }
+
+  .dashboard {
+    padding: 86px 12px 14px;
+  }
+
+  .dashboard-frame {
+    min-height: 0;
+    border-radius: 18px;
+  }
+
+  .workspace {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .glass-content {
+    padding: 14px;
   }
 
   .metrics-kpi-grid,
