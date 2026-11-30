@@ -910,6 +910,41 @@ nav button.active {
   color: #c8a2ff;
 }
 
+/* Pricing Empty State & Tiers */
+.pricing-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  padding: 28px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(10, 4, 28, 0.42);
+  text-align: center;
+}
+
+.pricing-empty-title {
+  font-family: 'Afacad Flux:Regular', sans-serif;
+  font-size: 20px;
+  font-weight: 400;
+  color: #ffffff;
+}
+
+.pricing-empty-sub {
+  max-width: 480px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.metrics-table td.cell-tiers {
+  white-space: normal;
+  min-width: 180px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
 /* Plain-Language Section Explanations */
 .explanation-section {
   display: flex;

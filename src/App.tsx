@@ -15,6 +15,7 @@ const navItems: { id: ComparisonTabId; label: string; icon: string }[] = [
   { id: 'categorical', label: 'Categorical updates', icon: '11f68.png' },
   { id: 'strategic', label: 'Strategic Moves', icon: '0fdd9.png' },
   { id: 'digest', label: 'C-2-C Digest', icon: '78c06.png' },
+  { id: 'pricing', label: 'Pricing', icon: 'pricing.png' },
   { id: 'takeaways', label: 'Takeaways', icon: '296b3.png' },
 ];
 
@@ -78,15 +79,27 @@ export default function App() {
   );
 
   function openWithDataset(trimmed: string, nextDataset: ComparisonDataset) {
+    const resolvedLabel =
+      nextDataset.queryLabel?.trim() ||
+      (nextDataset.companies.length > 0
+        ? nextDataset.companies.join(', ')
+        : trimmed);
+
     setDatasetCache((prev) => ({
       ...prev,
       [trimmed.toLowerCase()]: nextDataset,
+      [resolvedLabel.toLowerCase()]: nextDataset,
     }));
-    setActiveQuery(trimmed);
+    setQuery(resolvedLabel);
+    setActiveQuery(resolvedLabel);
     setRecents((prev) =>
       [
-        trimmed,
-        ...prev.filter((item) => item.toLowerCase() !== trimmed.toLowerCase()),
+        resolvedLabel,
+        ...prev.filter(
+          (item) =>
+            item.toLowerCase() !== resolvedLabel.toLowerCase() &&
+            item.toLowerCase() !== trimmed.toLowerCase()
+        ),
       ].slice(0, 6)
     );
     setActiveTab('brief');

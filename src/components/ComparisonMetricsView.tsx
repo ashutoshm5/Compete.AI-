@@ -343,6 +343,69 @@ export function ComparisonMetricsView({
     );
   }
 
+  if (activeTab === 'pricing') {
+    if (
+      dataset.comparisonType !== 'products' ||
+      dataset.pricingItems.length === 0
+    ) {
+      return (
+        <div className="metrics-view">
+          <div className="pricing-empty-state">
+            <p className="pricing-empty-title">No relevant data</p>
+            <p className="pricing-empty-sub">
+              Pricing details are shown only when comparing specific products,
+              tools, or hardware models rather than whole companies.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    const sortedPricing = [...dataset.pricingItems].sort(
+      (a, b) => b.valueScore - a.valueScore
+    );
+
+    return (
+      <div className="metrics-view">
+        <div className="metrics-table-wrap">
+          <table className="metrics-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Starting Price</th>
+                <th>Pricing Model</th>
+                <th>Plans / Tiers</th>
+                <th>Tier</th>
+                <th>Value Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedPricing.map((item, idx) => (
+                <tr key={item.product}>
+                  <td className="cell-company">
+                    <span className="rank-index">0{idx + 1}</span>
+                    <span>{item.product}</span>
+                  </td>
+                  <td className="cell-num">{item.startingPrice}</td>
+                  <td>{item.pricingModel}</td>
+                  <td className="cell-tiers">{item.tiersSummary}</td>
+                  <td>
+                    <span className="metric-chip">{item.priceTierLabel}</span>
+                  </td>
+                  <td className="cell-bar">
+                    <ScoreBar value={item.valueScore} highlight={idx === 0} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <SectionExplanation activeTab="pricing" dataset={dataset} />
+      </div>
+    );
+  }
+
   return (
     <div className="metrics-view">
       <div className="metrics-table-wrap">

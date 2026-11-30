@@ -3,7 +3,19 @@ export type ComparisonTabId =
   | 'categorical'
   | 'strategic'
   | 'digest'
+  | 'pricing'
   | 'takeaways';
+
+export type ComparisonEntityType = 'products' | 'companies';
+
+export interface ProductPricingItem {
+  product: string;
+  startingPrice: string;
+  pricingModel: string;
+  tiersSummary: string;
+  valueScore: number;
+  priceTierLabel: string;
+}
 
 export type MetricCategory =
   | 'Product'
@@ -62,13 +74,21 @@ export interface BenchmarkMetric {
   gapDelta: string;
 }
 
+export interface BriefPlainSummary {
+  headline: string;
+  reasons: string[];
+}
+
 export interface ComparisonDataset {
   queryLabel: string;
+  comparisonType: ComparisonEntityType;
   companies: string[];
   rows: CompanyMetricRow[];
   categories: CategoryComparisonMetric[];
   strategicMetrics: StrategicMetricItem[];
   benchmarks: BenchmarkMetric[];
+  pricingItems: ProductPricingItem[];
+  briefSummary?: BriefPlainSummary;
 }
 
 export const SUGGESTION_PRESETS = [
@@ -526,13 +546,133 @@ export function validateComparisonQuery(rawQuery: string): QueryValidationResult
   return { valid: true };
 }
 
+const KNOWN_PRODUCT_PRICING: Record<
+  string,
+  Omit<ProductPricingItem, 'product'>
+> = {
+  cursor: {
+    startingPrice: 'Free / $20/mo',
+    pricingModel: 'Freemium Subscription',
+    tiersSummary: 'Hobby Free • Pro $20 • Ultra $200',
+    valueScore: 90,
+    priceTierLabel: 'Mid-Tier',
+  },
+  windsurf: {
+    startingPrice: 'Free / $15/mo',
+    pricingModel: 'Freemium Subscription',
+    tiersSummary: 'Free • Pro $15 • Teams $30',
+    valueScore: 92,
+    priceTierLabel: 'Value Leader',
+  },
+  'github copilot': {
+    startingPrice: 'Free / $10/mo',
+    pricingModel: 'Subscription',
+    tiersSummary: 'Free • Pro $10 • Business $19',
+    valueScore: 94,
+    priceTierLabel: 'Entry',
+  },
+  'claude code': {
+    startingPrice: '$20/mo or API',
+    pricingModel: 'Subscription + Usage',
+    tiersSummary: 'Pro $20 • Max $100+ • API pay-as-you-go',
+    valueScore: 86,
+    priceTierLabel: 'Premium',
+  },
+  replit: {
+    startingPrice: 'Free / $20/mo',
+    pricingModel: 'Freemium + Usage',
+    tiersSummary: 'Starter Free • Core $20 • Teams $35',
+    valueScore: 84,
+    priceTierLabel: 'Mid-Tier',
+  },
+  lovable: {
+    startingPrice: 'Free / $25/mo',
+    pricingModel: 'Credit Subscription',
+    tiersSummary: 'Free • Pro $25 • Business $50',
+    valueScore: 82,
+    priceTierLabel: 'Mid-Tier',
+  },
+};
+
+const KNOWN_COMPANY_NAMES = new Set([
+  'google',
+  'meta',
+  'openai',
+  'anthropic',
+  'microsoft',
+  'perplexity',
+  'nvidia',
+  'amd',
+  'intel',
+  'qualcomm',
+  'broadcom',
+  'apple',
+  'amazon',
+  'tesla',
+  'nike',
+  'adidas',
+]);
+
+function inferComparisonType(
+  companies: string[],
+  rawQuery: string
+): ComparisonEntityType {
+  const knownProductsCount = companies.filter(
+    (c) => KNOWN_PRODUCT_PRICING[c.toLowerCase()] !== undefined
+  ).length;
+  if (knownProductsCount > 0 && knownProductsCount >= companies.length / 2) {
+    return 'products';
+  }
+  const knownCompaniesCount = companies.filter((c) =>
+    KNOWN_COMPANY_NAMES.has(c.toLowerCase())
+  ).length;
+  if (knownCompaniesCount > 0 && knownCompaniesCount >= companies.length / 2) {
+    return 'companies';
+  }
+  if (
+    /\b(?:dgx|rtx|gtx|iphone|galaxy|pixel|macbook|ipad|watch|copilot|cursor|windsurf|spark|pro|max|ultra|mini|air|series)\b/i.test(
+      rawQuery
+    )
+  ) {
+    return 'products';
+  }
+  return 'companies';
+}
+
+function buildPricingItemsForRows(
+  rows: CompanyMetricRow[]
+): ProductPricingItem[] {
+  return rows.map((row) => {
+    const known = KNOWN_PRODUCT_PRICING[row.company.toLowerCase()];
+    if (known) {
+      return { product: row.company, ...known };
+    }
+    return {
+      product: row.company,
+      startingPrice: 'Custom / Varies',
+      pricingModel: 'Commercial / Tiered',
+      tiersSummary: 'Standard • Pro • Enterprise',
+      valueScore: row.pricingScore,
+      priceTierLabel: row.pricingScore >= 85 ? 'Competitive' : 'Standard',
+    };
+  });
+}
+
 /**
- * Generates deterministic comparison-only metrics across 5-10 competitors.
+ * Generates deterministic comparison-only metrics across competitors or products.
  */
 export function buildComparisonDataset(rawQuery: string): ComparisonDataset {
   const companies = parseCompaniesFromQuery(rawQuery);
   const rows = companies.map(buildRowForCompany);
-  return assembleComparisonDataset(rawQuery, rows);
+  const comparisonType = inferComparisonType(companies, rawQuery);
+  const pricingItems =
+    comparisonType === 'products' ? buildPricingItemsForRows(rows) : [];
+  return assembleComparisonDataset(
+    rawQuery,
+    rows,
+    comparisonType,
+    pricingItems
+  );
 }
 
 /**
@@ -540,7 +680,9 @@ export function buildComparisonDataset(rawQuery: string): ComparisonDataset {
  */
 export function assembleComparisonDataset(
   rawQuery: string,
-  inputRows: CompanyMetricRow[]
+  inputRows: CompanyMetricRow[],
+  comparisonType: ComparisonEntityType = 'companies',
+  pricingItems: ProductPricingItem[] = []
 ): ComparisonDataset {
   const rows = [...inputRows].sort((a, b) => b.overallScore - a.overallScore);
   const companies = rows.map((r) => r.company);
@@ -690,10 +832,12 @@ export function assembleComparisonDataset(
 
   return {
     queryLabel: rawQuery,
+    comparisonType,
     companies,
     rows,
     categories,
     strategicMetrics,
     benchmarks,
+    pricingItems: comparisonType === 'products' ? pricingItems : [],
   };
 }

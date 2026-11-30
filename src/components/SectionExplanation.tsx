@@ -25,40 +25,52 @@ function formatList(items: string[]): string {
 }
 
 function buildBriefExplanation(dataset: ComparisonDataset): ExplanationContent {
+  if (
+    dataset.briefSummary &&
+    dataset.briefSummary.headline &&
+    dataset.briefSummary.reasons.length > 0
+  ) {
+    return {
+      title: 'Why the Winner Stands Out (In Simple Words)',
+      takeawaySummary: dataset.briefSummary.headline,
+      highlights: dataset.briefSummary.reasons,
+    };
+  }
+
   const rows = dataset.rows;
   const top = rows[0];
-  const last = rows[rows.length - 1];
-  const avgScore = Math.round(
-    rows.reduce((sum, r) => sum + r.overallScore, 0) / rows.length
-  );
-  const fastest = [...rows].sort((a, b) => b.momentumDelta - a.momentumDelta)[0];
-  const slowest = [...rows].sort((a, b) => a.momentumDelta - b.momentumDelta)[0];
-  const avgImpact = Math.round(
-    rows.reduce((sum, r) => sum + r.highImpactRatio, 0) / rows.length
-  );
-  const highestImpact = [...rows].sort(
-    (a, b) => b.highImpactRatio - a.highImpactRatio
-  )[0];
+  const second = rows[1] ?? rows[0];
+  const isProducts = dataset.comparisonType === 'products';
+  const unitNoun = isProducts ? 'products' : 'companies';
+  const bestPillar = [
+    { label: isProducts ? 'features and build quality' : 'products and services', a: top.productScore, b: second.productScore },
+    { label: isProducts ? 'value for money and pricing' : 'pricing competitiveness', a: top.pricingScore, b: second.pricingScore },
+    { label: isProducts ? 'ecosystem and support' : 'partnerships and reach', a: top.partnershipScore, b: second.partnershipScore },
+    { label: isProducts ? 'ongoing updates and team backing' : 'hiring and market expansion', a: top.hiringScore, b: second.hiringScore },
+  ].sort((x, y) => (y.a - y.b) - (x.a - x.b))[0];
 
-  const negativeMovers = rows.filter((r) => r.momentumDelta < 0);
-  const leadGap = top.overallScore - last.overallScore;
-
-  const momentumNote =
-    negativeMovers.length > 0
-      ? `${formatList(negativeMovers.map((r) => `${r.company} (${r.momentumDelta}%)`))} ${
-          negativeMovers.length === 1 ? 'is' : 'are'
-        } the only ${
-          negativeMovers.length === 1 ? 'company' : 'companies'
-        } losing speed right now, while ${fastest.company} is accelerating the fastest at +${fastest.momentumDelta}%.`
-      : `Every company in this group is growing in recent activity, with ${fastest.company} accelerating the fastest at +${fastest.momentumDelta}% and ${slowest.company} moving at the steadiest pace (+${slowest.momentumDelta}%).`;
+  const runnerUpPillar = [
+    { label: isProducts ? 'price/value' : 'pricing flexibility', a: second.pricingScore, b: top.pricingScore },
+    { label: isProducts ? 'features' : 'product releases', a: second.productScore, b: top.productScore },
+    { label: isProducts ? 'ecosystem support' : 'partnerships', a: second.partnershipScore, b: top.partnershipScore },
+  ].sort((x, y) => (y.a - y.b) - (x.a - x.b))[0];
 
   return {
-    title: 'Brief Summary in Simple Words',
-    takeawaySummary: `In this group of ${rows.length} companies, ${top.company} holds the #1 spot with an overall score of ${top.overallScore} out of 100—putting it ${top.overallScore - avgScore} points above the group average (${avgScore}) and ${leadGap} points ahead of ${last.company} (${last.overallScore}).`,
+    title: 'Why the Winner Stands Out (In Simple Words)',
+    takeawaySummary:
+      rows.length > 1
+        ? `Between these ${rows.length} ${unitNoun}, ${top.company} comes out on top (${top.overallScore}/100) ahead of ${second.company} (${second.overallScore}/100), mostly because it offers stronger ${bestPillar.label}.`
+        : `${top.company} leads with an overall score of ${top.overallScore}/100.`,
     highlights: [
-      `${top.company} leads mainly through its ${top.dominantCategory.toLowerCase()} strength, with ${top.highImpactRatio}% of its tracked updates counting as major high-impact moves.`,
-      momentumNote,
-      `Across the whole group, ${avgImpact}% of tracked updates are high-impact, led by ${highestImpact.company} at ${highestImpact.highImpactRatio}%, meaning most activity reflects meaningful moves rather than minor noise.`,
+      isProducts
+        ? `Why ${top.company} wins overall: It scores highest in ${bestPillar.label} (${bestPillar.a}/100 vs. ${bestPillar.b}/100 for ${second.company}), making it the stronger all-around choice.`
+        : `Why ${top.company} leads the market: It outperforms peers in ${bestPillar.label} (${bestPillar.a}/100 vs. ${bestPillar.b}/100 for ${second.company}) alongside stronger overall market scale.`,
+      rows.length > 1
+        ? `Where ${second.company} holds its own: Its strongest point against ${top.company} is ${runnerUpPillar.label} (${runnerUpPillar.a}/100 vs. ${runnerUpPillar.b}/100), so it can still appeal if that matters most to you.`
+        : `${top.company} shows balanced performance across product, pricing, and partnerships.`,
+      isProducts
+        ? `Momentum & real-world relevance: ${top.company} is growing at +${top.momentumDelta}% with ${top.highImpactRatio}% of its recent updates directly improving user value, while ${second.company} moves at ${second.momentumDelta >= 0 ? '+' : ''}${second.momentumDelta}%.`
+        : `Business growth & scale: ${top.company} is expanding at ${top.momentumDelta >= 0 ? '+' : ''}${top.momentumDelta}% with steady customer and partner traction, compared with ${second.company} at ${second.momentumDelta >= 0 ? '+' : ''}${second.momentumDelta}%.`,
     ],
   };
 }
@@ -270,6 +282,39 @@ function buildTakeawaysExplanation(
   };
 }
 
+function buildPricingExplanation(
+  dataset: ComparisonDataset
+): ExplanationContent {
+  const items = [...dataset.pricingItems].sort(
+    (a, b) => b.valueScore - a.valueScore
+  );
+  const topValue = items[0];
+  const lowestValue = items[items.length - 1];
+  const avgValue = Math.round(
+    items.reduce((sum, item) => sum + item.valueScore, 0) / items.length
+  );
+
+  const models = Array.from(new Set(items.map((item) => item.pricingModel)));
+
+  return {
+    title: 'Pricing Comparison in Simple Words',
+    takeawaySummary: `Among the ${items.length} compared products, ${topValue.product} earns the highest value-for-money score at ${topValue.valueScore}/100 (starting at ${topValue.startingPrice}), compared with the group average of ${avgValue}/100.`,
+    highlights: [
+      `Entry price points range across ${formatList(
+        items.map((item) => `${item.product} (${item.startingPrice})`)
+      )}.`,
+      `${
+        models.length === 1
+          ? `All compared products use a ${models[0]} model.`
+          : `These products span ${models.length} pricing approaches: ${formatList(models)}.`
+      }`,
+      items.length > 1
+        ? `At the other end of the value ranking, ${lowestValue.product} scores ${lowestValue.valueScore}/100 in its ${lowestValue.priceTierLabel.toLowerCase()} tier (${lowestValue.tiersSummary}).`
+        : `${topValue.product} sits in the ${topValue.priceTierLabel.toLowerCase()} tier (${topValue.tiersSummary}).`,
+    ],
+  };
+}
+
 export function SectionExplanation({
   activeTab,
   dataset,
@@ -297,6 +342,15 @@ export function SectionExplanation({
         rowA ?? dataset.rows[0],
         rowB ?? dataset.rows[1] ?? dataset.rows[0]
       );
+      break;
+    case 'pricing':
+      if (
+        dataset.comparisonType !== 'products' ||
+        dataset.pricingItems.length === 0
+      ) {
+        return null;
+      }
+      content = buildPricingExplanation(dataset);
       break;
     case 'takeaways':
       content = buildTakeawaysExplanation(dataset);
