@@ -246,6 +246,27 @@ export default function App() {
               }
               aria-label="Company or product names"
             />
+            <button
+              type="submit"
+              className="search-ask-btn"
+              disabled={isLoading}
+              aria-label={isLoading ? 'Analyzing companies and products' : 'Ask'}
+            >
+              <svg
+                className="search-ask-icon"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 1.75L14.25 8L8 14.25L1.75 8L8 1.75Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>{isLoading ? 'Asking…' : 'Ask'}</span>
+            </button>
           </form>
 
           {searchFeedback && (

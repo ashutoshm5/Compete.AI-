@@ -247,6 +247,7 @@ h1 {
   max-width: 740px;
   height: 64px;
   margin-top: 36px;
+  padding: 6px 7px 6px 0;
   overflow: hidden;
   border: 1px solid rgba(195, 0, 255, 0.78);
   border-radius: 999px;
@@ -266,9 +267,10 @@ h1 {
 }
 
 .search-form input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 100%;
-  padding: 0 28px;
+  padding: 0 14px 0 26px;
   color: rgba(255, 255, 255, 0.94);
   background: transparent;
   font-family: 'Afacad Flux:Light', sans-serif;
@@ -278,6 +280,47 @@ h1 {
 
 .search-form input::placeholder {
   color: rgba(255, 255, 255, 0.52);
+}
+
+.search-ask-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  height: 100%;
+  padding: 0 24px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(#dedede, #dedede) padding-box,
+    linear-gradient(180deg, #ba02fc 0%, #0923c9 100%) border-box;
+  color: #111111;
+  font-family: 'Afacad Flux:Light', sans-serif;
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 1;
+  white-space: nowrap;
+  transition: filter 180ms ease, transform 160ms ease;
+}
+
+.search-ask-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.search-ask-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.search-ask-btn:disabled {
+  cursor: wait;
+  opacity: 0.8;
+}
+
+.search-ask-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
 }
 
 .search-form.is-loading {
@@ -1076,11 +1119,23 @@ nav button.active {
   .search-form {
     height: 52px;
     margin-top: 22px;
+    padding: 5px 5px 5px 0;
   }
 
   .search-form input {
-    padding: 0 18px;
+    padding: 0 10px 0 18px;
     font-size: 14.5px;
+  }
+
+  .search-ask-btn {
+    gap: 5px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+
+  .search-ask-icon {
+    width: 12px;
+    height: 12px;
   }
 
   .suggestions {
