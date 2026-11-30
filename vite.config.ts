@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import siteConfiguration from './.figma/make/site.json'
-import compareHandler from './api/compare'
+import compareHandler from './api/compare.ts'
 
 
 // Vite config — https://vitejs.dev/config/
@@ -51,27 +51,36 @@ export default defineConfig(({ mode }) => {
 })
 
 /**
- * Dev-only middleware that exposes POST /api/compare locally using server-side .env
- * variables (matching Vercel's /api/compare serverless route without bundling any key).
+ * Local-only middleware that exposes POST /api/compare during `vite dev` and `vite preview`
+ * using server-side .env variables (matching Vercel's /api/compare serverless route).
  */
 function localCompareApiPlugin(mode: string): Plugin {
+  const attachMiddleware = (middlewares: import('vite').Connect.Server) => {
+    middlewares.use(async (req, res, next) => {
+      if (req.url?.split('?')[0] !== '/api/compare') return next()
+
+      const env = loadEnv(mode, process.cwd(), '')
+      if (env.GEMINI_API_KEY) {
+        process.env.GEMINI_API_KEY = env.GEMINI_API_KEY
+      }
+      if (env.GOOGLE_API_KEY) {
+        process.env.GOOGLE_API_KEY = env.GOOGLE_API_KEY
+      }
+      if (env.GEMINI_MODEL) {
+        process.env.GEMINI_MODEL = env.GEMINI_MODEL
+      }
+
+      await compareHandler(req, res)
+    })
+  }
+
   return {
     name: 'local-compare-api',
-    apply: 'serve',
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        if (req.url?.split('?')[0] !== '/api/compare') return next()
-
-        const env = loadEnv(mode, process.cwd(), '')
-        if (env.GEMINI_API_KEY) {
-          process.env.GEMINI_API_KEY = env.GEMINI_API_KEY
-        }
-        if (env.GOOGLE_API_KEY) {
-          process.env.GOOGLE_API_KEY = env.GOOGLE_API_KEY
-        }
-
-        await compareHandler(req, res)
-      })
+      attachMiddleware(server.middlewares)
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares)
     },
   }
 }

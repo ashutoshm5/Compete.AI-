@@ -1,10 +1,70 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  assembleComparisonDataset,
-  validateComparisonQuery,
-  type CompanyMetricRow,
-  type MetricCategory,
-} from '../src/data/comparisonMetrics';
+
+type MetricCategory =
+  | 'Product'
+  | 'Pricing'
+  | 'Hiring'
+  | 'Partnership'
+  | 'Funding'
+  | 'Leadership';
+
+interface CompanyMetricRow {
+  company: string;
+  overallScore: number;
+  momentumDelta: number;
+  productCount: number;
+  productScore: number;
+  pricingCount: number;
+  pricingScore: number;
+  hiringCount: number;
+  hiringScore: number;
+  partnershipCount: number;
+  partnershipScore: number;
+  fundingCount: number;
+  leadershipCount: number;
+  highImpactRatio: number;
+  sourceConsensus: number;
+  dominantCategory: MetricCategory;
+}
+
+interface StrategicMetricItem {
+  id: string;
+  company: string;
+  metricLabel: string;
+  category: MetricCategory;
+  impactScore: number;
+  confidencePct: number;
+  consensusSources: number;
+  velocityDelta: string;
+}
+
+interface CategoryComparisonMetric {
+  category: MetricCategory;
+  totalSignals: number;
+  avgScore: number;
+  sharePct: number;
+  leaderCompany: string;
+  leaderScore: number;
+  runnerUpCompany: string;
+  spread: number;
+}
+
+interface BenchmarkMetric {
+  dimension: string;
+  leaderCompany: string;
+  leaderValue: string;
+  watchlistAvg: string;
+  gapDelta: string;
+}
+
+interface ComparisonDataset {
+  queryLabel: string;
+  companies: string[];
+  rows: CompanyMetricRow[];
+  categories: CategoryComparisonMetric[];
+  strategicMetrics: StrategicMetricItem[];
+  benchmarks: BenchmarkMetric[];
+}
 
 const VALID_CATEGORIES: MetricCategory[] = [
   'Product',
@@ -19,6 +79,210 @@ const DEFAULT_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_QUERY_LENGTH = 300;
 const GEMINI_TIMEOUT_MS = 20_000;
+
+const OFF_TOPIC_PATTERN =
+  /^(?:who|what|why|when|where|how|can you|could you|please|tell me|write|explain|define|solve|calculate|translate|summarize|give me|make me|recipe|weather|lyrics|poem|essay|story|joke|horoscope|symptoms)\b/i;
+
+const FILLER_QUERY_PATTERN =
+  /^(?:hi|hello|hey|yo|sup|ok|okay|yes|no|thanks|thank you|bye|test|testing|asdf+|qwerty+|123+|none|nothing|random)$/i;
+
+const COMPARISON_HINT_PATTERN =
+  /\b(?:compare|comparison|competitor|competitors|company|companies|product|products|brand|brands|startup|startups|app|apps|tool|tools|software|saas|vs\.?)\b/i;
+
+function validateQuery(
+  rawQuery: string
+): { valid: true } | { valid: false; message: string } {
+  const trimmed = rawQuery.trim();
+  if (trimmed.length < 2 || !/[a-zA-Z]/.test(trimmed)) {
+    return {
+      valid: false,
+      message:
+        'Please ask about relevant topics — enter company or product names to compare.',
+    };
+  }
+  if (FILLER_QUERY_PATTERN.test(trimmed)) {
+    return {
+      valid: false,
+      message:
+        'Please ask about relevant topics — Compete.AI only compares companies, brands, and products.',
+    };
+  }
+  if (
+    OFF_TOPIC_PATTERN.test(trimmed) &&
+    !COMPARISON_HINT_PATTERN.test(trimmed) &&
+    !trimmed.includes(',')
+  ) {
+    return {
+      valid: false,
+      message:
+        'Please ask about relevant topics — Compete.AI is designed for comparing companies and products, not general questions.',
+    };
+  }
+  return { valid: true };
+}
+
+function assembleDataset(
+  rawQuery: string,
+  inputRows: CompanyMetricRow[]
+): ComparisonDataset {
+  const rows = [...inputRows].sort((a, b) => b.overallScore - a.overallScore);
+  const companies = rows.map((r) => r.company);
+
+  const totalCategorySignals = rows.reduce(
+    (sum, r) =>
+      sum +
+      r.productCount +
+      r.pricingCount +
+      r.hiringCount +
+      r.partnershipCount +
+      r.fundingCount +
+      r.leadershipCount,
+    0
+  );
+
+  const categories: CategoryComparisonMetric[] = VALID_CATEGORIES.map(
+    (category) => {
+      const getCount = (r: CompanyMetricRow) => {
+        switch (category) {
+          case 'Product':
+            return r.productCount;
+          case 'Pricing':
+            return r.pricingCount;
+          case 'Hiring':
+            return r.hiringCount;
+          case 'Partnership':
+            return r.partnershipCount;
+          case 'Funding':
+            return r.fundingCount;
+          case 'Leadership':
+            return r.leadershipCount;
+        }
+      };
+
+      const getScore = (r: CompanyMetricRow) => {
+        switch (category) {
+          case 'Product':
+            return r.productScore;
+          case 'Pricing':
+            return r.pricingScore;
+          case 'Hiring':
+            return r.hiringScore;
+          case 'Partnership':
+            return r.partnershipScore;
+          case 'Funding':
+            return Math.min(96, 65 + r.fundingCount * 14);
+          case 'Leadership':
+            return Math.min(94, 62 + r.leadershipCount * 15);
+        }
+      };
+
+      const sorted = [...rows].sort((a, b) => getScore(b) - getScore(a));
+      const totalSignals = rows.reduce((acc, r) => acc + getCount(r), 0);
+      const avgScore = Math.round(
+        rows.reduce((acc, r) => acc + getScore(r), 0) / rows.length
+      );
+      const leaderScore = getScore(sorted[0]);
+      const lowestScore = getScore(sorted[sorted.length - 1]);
+
+      return {
+        category,
+        totalSignals,
+        avgScore,
+        sharePct:
+          totalCategorySignals > 0
+            ? Math.round((totalSignals / totalCategorySignals) * 100)
+            : 0,
+        leaderCompany: sorted[0].company,
+        leaderScore,
+        runnerUpCompany: sorted[1]?.company ?? sorted[0].company,
+        spread: leaderScore - lowestScore,
+      };
+    }
+  );
+
+  const strategicMetrics: StrategicMetricItem[] = rows
+    .slice(0, 6)
+    .map((r, idx) => ({
+      id: `sm-${r.company}-${idx}`,
+      company: r.company,
+      metricLabel: `${r.dominantCategory} Velocity Index`,
+      category: r.dominantCategory,
+      impactScore: r.overallScore,
+      confidencePct: Math.min(98, 84 + Math.round(r.sourceConsensus * 2.5)),
+      consensusSources: Math.max(2, Math.round(r.sourceConsensus)),
+      velocityDelta: `${r.momentumDelta >= 0 ? '+' : ''}${r.momentumDelta}%`,
+    }));
+
+  const avgOverall = Math.round(
+    rows.reduce((s, r) => s + r.overallScore, 0) / rows.length
+  );
+  const avgProduct = Math.round(
+    rows.reduce((s, r) => s + r.productScore, 0) / rows.length
+  );
+  const avgPricing = Math.round(
+    rows.reduce((s, r) => s + r.pricingScore, 0) / rows.length
+  );
+  const avgHiring = Math.round(
+    rows.reduce((s, r) => s + r.hiringScore, 0) / rows.length
+  );
+  const avgPartnership = Math.round(
+    rows.reduce((s, r) => s + r.partnershipScore, 0) / rows.length
+  );
+
+  const byProduct = [...rows].sort((a, b) => b.productScore - a.productScore)[0];
+  const byPricing = [...rows].sort((a, b) => b.pricingScore - a.pricingScore)[0];
+  const byHiring = [...rows].sort((a, b) => b.hiringScore - a.hiringScore)[0];
+  const byPartnership = [...rows].sort(
+    (a, b) => b.partnershipScore - a.partnershipScore
+  )[0];
+
+  const benchmarks: BenchmarkMetric[] = [
+    {
+      dimension: 'Composite Index',
+      leaderCompany: rows[0].company,
+      leaderValue: `${rows[0].overallScore}/100`,
+      watchlistAvg: `${avgOverall}/100`,
+      gapDelta: `+${rows[0].overallScore - avgOverall} pts`,
+    },
+    {
+      dimension: 'Product Velocity',
+      leaderCompany: byProduct.company,
+      leaderValue: `${byProduct.productScore}/100`,
+      watchlistAvg: `${avgProduct}/100`,
+      gapDelta: `+${byProduct.productScore - avgProduct} pts`,
+    },
+    {
+      dimension: 'Pricing Agility',
+      leaderCompany: byPricing.company,
+      leaderValue: `${byPricing.pricingScore}/100`,
+      watchlistAvg: `${avgPricing}/100`,
+      gapDelta: `+${byPricing.pricingScore - avgPricing} pts`,
+    },
+    {
+      dimension: 'Hiring Signal',
+      leaderCompany: byHiring.company,
+      leaderValue: `${byHiring.hiringScore}/100`,
+      watchlistAvg: `${avgHiring}/100`,
+      gapDelta: `+${byHiring.hiringScore - avgHiring} pts`,
+    },
+    {
+      dimension: 'Partnership Reach',
+      leaderCompany: byPartnership.company,
+      leaderValue: `${byPartnership.partnershipScore}/100`,
+      watchlistAvg: `${avgPartnership}/100`,
+      gapDelta: `+${byPartnership.partnershipScore - avgPartnership} pts`,
+    },
+  ];
+
+  return {
+    queryLabel: rawQuery,
+    companies,
+    rows,
+    categories,
+    strategicMetrics,
+    benchmarks,
+  };
+}
 
 function buildGeminiEndpoint(model: string): string {
   const cleanModel = model.replace(/^models\//, '').trim();
@@ -149,13 +413,23 @@ async function readJsonBody(
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
-function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+function clampInt(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number
+): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, Math.round(num)));
 }
 
-function clampFloat(value: unknown, min: number, max: number, fallback: number): number {
+function clampFloat(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number
+): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Number(Math.min(max, Math.max(min, num)).toFixed(1));
@@ -240,7 +514,8 @@ export default async function handler(
     });
     return;
   }
-  const preCheck = validateComparisonQuery(query);
+
+  const preCheck = validateQuery(query);
   if (!preCheck.valid) {
     sendJson(res, 200, {
       relevant: false,
@@ -314,7 +589,9 @@ export default async function handler(
 
       const responseText = await geminiResponse.text();
       try {
-        payload = responseText ? (JSON.parse(responseText) as GeminiPayload) : {};
+        payload = responseText
+          ? (JSON.parse(responseText) as GeminiPayload)
+          : {};
       } catch {
         payload = {};
       }
@@ -323,7 +600,9 @@ export default async function handler(
       const errMsg = payload.error?.message ?? '';
       const isModelAvailabilityError =
         (geminiResponse.status === 400 || geminiResponse.status === 404) &&
-        /no longer available|not found|not supported|unknown model/i.test(errMsg);
+        /no longer available|not found|not supported|unknown model/i.test(
+          errMsg
+        );
 
       if (!isModelAvailabilityError || i === modelsToTry.length - 1) {
         break;
@@ -382,15 +661,14 @@ export default async function handler(
       return;
     }
 
-    const dataset = assembleComparisonDataset(query, sanitizedRows);
+    const dataset = assembleDataset(query, sanitizedRows);
     sendJson(res, 200, {
       relevant: true,
       dataset,
     });
   } catch (error) {
     console.error('[api/compare] request failed:', error);
-    const isTimeout =
-      error instanceof Error && error.name === 'TimeoutError';
+    const isTimeout = error instanceof Error && error.name === 'TimeoutError';
     sendJson(res, isTimeout ? 504 : 500, {
       error: isTimeout ? 'UPSTREAM_TIMEOUT' : 'COMPARE_FAILED',
       message: isTimeout

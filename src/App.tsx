@@ -117,7 +117,18 @@ export default function App() {
         body: JSON.stringify({ query: trimmed }),
       });
 
-      const data = (await response.json()) as CompareApiResponse;
+      const responseText = await response.text();
+      let data: CompareApiResponse = {};
+      try {
+        data = responseText ? (JSON.parse(responseText) as CompareApiResponse) : {};
+      } catch {
+        setSearchFeedback({
+          kind: 'error',
+          message: `API endpoint /api/compare returned an unexpected response (HTTP ${response.status}). Check your Vercel function logs and GEMINI_API_KEY environment variable.`,
+          pendingQuery: trimmed,
+        });
+        return;
+      }
 
       if (response.ok && data.relevant === false) {
         setSearchFeedback({
