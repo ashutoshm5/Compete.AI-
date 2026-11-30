@@ -1,0 +1,2 @@
+# Store public PNG assets directly in Git so Vercel/GitHub serve them without LFS hydration.
+*.png -filter -diff -merge -text

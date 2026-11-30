@@ -1,0 +1,14 @@
+{
+  "title": "Compete.Ai",
+  "description": "Search for details on a welcoming landing page, then explore results through a smooth, glass-inspired interface designed for a seamless browsing experience.",
+  "icons": {
+    "icon": "/favicon.png"
+  },
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
